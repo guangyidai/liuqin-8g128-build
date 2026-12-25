@@ -1,0 +1,608 @@
+diff --git a/.gitmodules b/.gitmodules
+new file mode 100644
+index 0000000000000000000000000000000000000000..048e57880b825cb05c1d76514da987a58fea2508
+--- /dev/null
++++ b/.gitmodules
+@@ -0,0 +1,3 @@
++[submodule "drivers/SoftwareAES"]
++	path = drivers/SoftwareAES
++	url = https://github.com/UniXNU/SoftwareAES.git
+diff --git a/README.md b/README.md
+index 93d8e3380e083231dcf34e6bb8961a8c51ea1881..6be18ca649418b3109b5ee24698fb4699c02bce8 100644
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,7 @@
+ > 此源码仅经过构建测试，未经实机测试，请勿刷入设备。
++
++> **Local 8+128 lab source, not an installer.** The original text below describes the upstream build. The local board disables touch by default, has a 3 GiB diagnostic seed, no persistent Data/log writer, no install entry and no hardware qualification. See ../README.md. Do not boot or flash.
++
+ > Build-tested only; not tested on real hardware. Do not flash.
+ 
+ # UniXNU-liuqin（Xiaomi Pad 6 Pro / SM8475）
+diff --git a/board.toml b/board.toml
+index 4a3423814bf9ad95bede55bd8cd8b047e80253b6..440528ff31e97130072b2e17a01a2838ccdb7b3c 100644
+--- a/board.toml
++++ b/board.toml
+@@ -13,7 +13,8 @@
+ "page_size" = 16384
+ 
+ ["userdata"]
+-# Measured on this 8GB + 128GB Xiaomi Pad 6 Pro (liuqin) via adb (2026-12-17):
++# Upstream 8+128 reference only (2026-12-17). OS1.0.5.0 did not expose this unit's GPT.
++# The local filesystem count is NOT the raw partition length. Never use these fields for flashing.
+ #   logical-block-size = 0x1000 (4096 bytes)
+ #   /dev/block/sda35 (userdata) = 113,596,411,904 bytes (105.79 GiB = 27,733,499 4 KiB sectors)
+ # LUN 0 GPT: first_lba = 0x2A1600 (2758144), last_lba = 0x1D15CDA (30491642)
+@@ -92,7 +93,7 @@
+ "timeout" = 1
+ "root_policies" = "{tree}/build/sheng-source-storage/root-policies.bin"
+ "loader" = "firmware"
+-"title" = "macOS 27.3 (liuqin)"
++"title" = "liuqin 8+128 / lab only / no install"
+ "dram_size" = "0x80000000"
+ "panic_screen" = true
+ "kernel_args" = [
+@@ -118,9 +119,8 @@
+   "aks-data-identity=2",
+   "offline-hid-input=1",
+   "offline-hid-home=1",
+-  "touch=4",
+-  "touch-hid=1",
+-  "touch-fw=1",
++  "touch=0",
++  "touch-hid=0",
+   "buttons=1",
+   "backlight=1",
+   "cpufreq=4",
+@@ -139,15 +139,15 @@
+   "no-lc=1",
+   "gpu-addon=1",
+   "ci-mps=0",
+-  "log=1",
+-  "build-tag=lq-mac27",
++  "log=0",
++  "build-tag=lq128-off",
+   "apfs-boot-shim=1",
+   "usb=1",
+-  "adsp=2",
+-  "battery=1",
+-  "audio=5",
++  "adsp=0",
++  "battery=0",
++  "audio=0",
+   "wifi=0",
+-  "bluetooth=1",
++  "bluetooth=0",
+   "log-bluetooth=0",
+   "board-clock=3",
+   "vsync=60",
+@@ -157,7 +157,7 @@
+   "armcpu-self-ipi=1",
+   "armcpu-edge=1",
+   "ethernet=1",
+-  "data-persist=2",
++  "data-persist=0",
+ ]
+ # Signed-text fixups applied when each page passes code-signing validation (macOS 27.3 26C5035r).
+ "text_fixups" = [
+@@ -174,7 +174,9 @@
+ # The liuqin SM8475/Adreno 730 port uses the reviewed metal2vulkan/Turnip backend; NativeMetal targets Adreno 740/750.
+ "gpu_backend" = "m2v"
+ "gpu_addon" = true
+-"data_gib" = 80
++# Minimum supported sparse Data seed for an offline diagnostic build.
++# The original 80 GiB layout is a capacity study only, not an install target.
++"data_gib" = 3
+ "skip_setup" = false
+ "data_seed_tool" = "scripts/make-macos-data-seed.py"
+ "boot_shims" = true
+@@ -184,12 +186,6 @@
+ "bluetooth_tool" = "scripts/build-bluetooth-userspace.py"
+ "bluetooth_target" = "macos27"
+ 
+-["payload"."install"]
+-"title" = "Initialize macOS Data and boot"
+-"confirm" = "Erase macOS Data and initialize it from this installation seed?"
+-"confirm_titles" = ["Initialize Data and boot"]
+-"confirm_args" = ["data-reset=1"]
+-
+ ["payload"."adt"]
+ "chip_id" = "6050"
+ # Leave headroom for firmware allocations within the 8 GB high bank; remaining free runs are adopted outside the window.
+@@ -199,7 +195,7 @@
+ "owned_memory_outside_ranges" = 64
+ "owned_memory_outside_reserved" = ["0xd0000000:0x11000"]
+ "packed_data_ramdisk" = true
+-"persistent_data" = true
++"persistent_data" = false
+ "unique_chip_id" = "required"
+ 
+ ["adt"]
+@@ -239,12 +235,8 @@
+ ["bootimg"]
+ "max_image_bytes" = 201326592
+ "dtb" = "build/liuqin/liuqin.dtb"
+-"dtb_node" = [
+-  { "path" = "/reserved-memory/splash_region", "props" = [
+-    { "name" = "label", "type" = "s", "value" = "cont_splash_region" },
+-    { "name" = "reg", "type" = "x", "value" = ["0x0", "0xb8000000", "0x0", "0x2b00000"] },
+-  ] },
+-]
++# ABL splash_region is already present in the DTB. Do not reserve it twice.
++"dtb_node" = []
+ 
+ ["bootimg"."image"]
+ "header_version" = 4
+@@ -284,4 +276,4 @@
+ "boot_partition_bytes" = 201326592
+ 
+ ["package"."defconfig"]
+-"macos-27.3-26C5035r" = "liuqin_macos_defconfig"
+\ No newline at end of file
++"macos-27.3-26C5035r" = "liuqin_macos_defconfig"
+diff --git a/drivers/ShengUfs/NativeUfs.cpp b/drivers/ShengUfs/NativeUfs.cpp
+index f35f6a7b4807780734a3d1ca1972067c58a47c8c..f8c1fb2d33c524186ca873ceec8298c9827b7bda 100644
+--- a/drivers/ShengUfs/NativeUfs.cpp
++++ b/drivers/ShengUfs/NativeUfs.cpp
+@@ -1932,13 +1932,8 @@ static uint64_t reserveBlocks (void)
+ 
+ static unsigned storeMode (void)
+ {
+-  static int cached = -1;
+-  if (cached < 0) {
+-    uint32_t value = 0;
+-    if (!PE_parse_boot_argn ("data-persist", &value, sizeof (value)) || value > 2) value = 0;
+-    cached = static_cast<int> (value);
+-  }
+-  return static_cast<unsigned> (cached);
++  // 8+128 lab build: never let a boot argument open the persistent Data window.
++  return 0;
+ }
+ }
+ 
+@@ -2317,13 +2312,8 @@ extern "C" int native_ufs_extra_fault (uint32_t *out)
+ // unless the partition holds them clear of the flashed root image plus a 4 MiB guard. Off without the boot argument.
+ static unsigned logMode (void)
+ {
+-  static int cached = -1;
+-  if (cached < 0) {
+-    uint32_t value = 0;
+-    if (!PE_parse_boot_argn ("log", &value, sizeof (value)) || value > 1) value = 0;
+-    cached = static_cast<int> (value);
+-  }
+-  return static_cast<unsigned> (cached);
++  // The log/export area also resides inside Android userdata.
++  return 0;
+ }
+ 
+ // Returns 1 with the window's first absolute LBA and size in 4096-byte blocks, 0 on refusal (reason in *why, may be null).
+diff --git a/dts/liuqin.dts b/dts/liuqin.dts
+index c7a5847b906f8bdad330e1200ff9130fde26ee10..b94f8d577b03820585c65ccee13d58fdf8930533 100644
+--- a/dts/liuqin.dts
++++ b/dts/liuqin.dts
+@@ -18,8 +18,8 @@
+     compatible = "xiaomi,liuqin", "qcom,sm8475", "qcom,cape-mtp", "qcom,cape", "qcom,mtp";
+ 
+     // Qualcomm ABL matches the appended DTB in boot.img using these root IDs.
+-    // Verified: fastboot getvar socid -> 531 (0x213); stock dtbo board-id 0x10008.
+-    qcom,msm-id = <0x213 0x10000 0x213 0x20000 0x212 0x10000 0x212 0x20000 0x21c 0x10000 0x21c 0x20000>;
++    // Match only this unit's SoC revision (soc0 and OS1.0.5.0.UMYCNXM vendor DTB 2).
++    qcom,msm-id = <0x213 0x10000>;
+     qcom,board-id = <0x10008 0x0>;
+     xiaomi,miboard-id = <0x10 0x0>;
+ 
+@@ -59,7 +59,9 @@
+         ranges;
+ 
+         // Stock ABL continuous-splash framebuffer (1800x2880x4 = 20,736,000 B inside 45 MiB)
+-        splash_region: framebuffer@b8000000 {
++        // ABL looks up this literal node, also present in stock DTBO 15.
++        // Emit it once, without adding a second alias during boot image assembly.
++        splash_region: splash_region {
+             label = "cont_splash_region";
+             reg = <0x0 0xb8000000 0x0 0x2b00000>;
+             no-map;
+diff --git a/firmware/README.md b/firmware/README.md
+index 1563a27f04017ce8ffa5f8959b22d37bb66201b9..110edb8e2eb0168fe0cf0b28ff83cacf88bb1afe 100644
+--- a/firmware/README.md
++++ b/firmware/README.md
+@@ -15,9 +15,12 @@ a later stage with vendor DXE modules from a matching stock firmware image.
+ 
+ The Novatek NT36532 panel firmware inputs are tracked as device data:
+ 
+-- `novatek/novatek_nt36532_m81_fw_tm.bin` (Tianma panel, default `touch-fw=1`)
++- `novatek/novatek_nt36532_m81_fw_tm.bin` (Tianma panel, `touch-fw=1`)
+ - `novatek/novatek_nt36532_m81_fw_csot.bin` (CSOT panel, `touch-fw=0`)
+ 
++The local 8+128 lab profile defaults to touch disabled. Both files occur on
++the same board family. Their presence cannot identify the installed panel.
++
+ `scripts/check-liuqin.py` validates their sizes and SHA-256 identities before
+ firmware packaging. They are device initialization data, not Apple software.
+ 
+@@ -33,4 +36,4 @@ validates and stages them into the payload's Data addon at package time.
+ 
+ The build does not store an IPSW, Apple images, a Data seed, or build outputs.
+ The normal UniXNU Format 2 flow fetches the pinned macOS 27.3 IPSW into the
+-core checkout's cache and keeps every generated image local.
+\ No newline at end of file
++core checkout's cache and keeps every generated image local.
+diff --git a/package/LiuqinPanelPolicy.h b/package/LiuqinPanelPolicy.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2f3ee3c922d2982db39e6ba17843e63d7622aff2
+--- /dev/null
++++ b/package/LiuqinPanelPolicy.h
+@@ -0,0 +1,14 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++// Only explicit firmware selections are valid. The project ID is a
++// post-load consistency check. It cannot identify the glass before loading.
++#pragma once
++namespace liuqin128 {
++constexpr unsigned csot = 0u, tianma = 1u, unknown = 2u;
++constexpr bool selected(unsigned choice) { return choice == csot || choice == tianma; }
++constexpr unsigned expectedPid(unsigned choice) {
++    return choice == csot ? 0x5973u : choice == tianma ? 0x5974u : 0u;
++}
++constexpr bool accept(unsigned choice, int status, unsigned pid, bool defaulted) {
++    return selected(choice) && status == 0 && !defaulted && pid == expectedPid(choice);
++}
++}
+diff --git a/package/TouchProbe.cpp b/package/TouchProbe.cpp
+index 14c131c199e5671dbc9330920a058b270782b37b..d305099733fb369f1b201c58329567e9bb4140c3 100644
+--- a/package/TouchProbe.cpp
++++ b/package/TouchProbe.cpp
+@@ -15,6 +15,7 @@
+ #include <kern/thread.h>
+ #include <kern/clock.h>
+ #include "BootTime.h"
++#include "LiuqinPanelPolicy.h"
+ #include <mach/mach_time.h>
+ #include <IOKit/IOLocks.h>
+ #include <pexpert/pexpert.h>
+@@ -861,43 +862,31 @@ static void touchThread(void *, wait_result_t) {
+         native_touch_stage_done = 3;
+         rows(*s);
+         if (stage < 4) break;
+-        // Dual panel firmware support for Xiaomi Pad 6 Pro (liuqin): CSOT (default, touch-fw=0) and TM (touch-fw=1).
+-        // When touch-fw is omitted, try CSOT first and automatically fall back to TM if download or fw_info fails.
+-        unsigned fwSelect = 2;   // 0 = CSOT only, 1 = TM only, 2 = auto (CSOT then TM)
+-        PE_parse_boot_argn("touch-fw", &fwSelect, sizeof fwSelect);
+-        const uint8_t *fwCandidates[2] = {nullptr, nullptr};
+-        uint32_t fwSizes[2] = {0, 0};
+-        const char *fwNames[2] = {"csot", "tm"};
+-        unsigned fwCount = 0;
+-        if ((fwSelect == 0 || fwSelect == 2) && &native_touch_firmware && &native_touch_firmware_size && native_touch_firmware_size) {
+-            fwCandidates[fwCount] = native_touch_firmware; fwSizes[fwCount] = native_touch_firmware_size; fwNames[fwCount] = "csot"; ++fwCount;
+-        }
+-        if ((fwSelect == 1 || fwSelect == 2) && &native_touch_firmware_tm && &native_touch_firmware_tm_size && native_touch_firmware_tm_size) {
+-            fwCandidates[fwCount] = native_touch_firmware_tm; fwSizes[fwCount] = native_touch_firmware_tm_size; fwNames[fwCount] = "tm"; ++fwCount;
+-        }
+-        if (!fwCount) {fail(8, -2); break;}
++        // The stock DTBO contains both panels. Never trial-load an alternate firmware.
++        unsigned fwSelect = liuqin128::unknown;
++        if (!PE_parse_boot_argn("touch-fw", &fwSelect, sizeof fwSelect) ||
++            !liuqin128::selected(fwSelect)) {fail(8, -2); break;}
++        const bool tm = fwSelect == liuqin128::tianma;
++        const uint8_t *image = tm ? native_touch_firmware_tm : native_touch_firmware;
++        const uint32_t *length = tm ? &native_touch_firmware_tm_size : &native_touch_firmware_size;
++        if (!image || !length || !*length) {fail(8, -2); break;}
+         struct nvt_fw_info info = {};
+-        const char *chosenFw = fwNames[0];
+-        int dlResult = NVT_ERR_FW;
+-        for (unsigned fi = 0; fi < fwCount; ++fi) {
+-            mark(*s, 8);
+-            struct nvt_fw fw;
+-            r = nvt_fw_parse(&fw, fwCandidates[fi], fwSizes[fi]);
+-            if (r) {dlResult = r; continue;}
+-            s->fwParts = fw.count; s->fwCasc = static_cast<unsigned>(fw.cascade_2nd_header);
+-            s->fwIlm = fw.part[0].size; s->fwDlm = fw.part[1].size; s->fwSize = static_cast<unsigned>(fwSizes[fi]);
+-            mark(*s, 9);
+-            s->chip.reset_retries = 60;
+-            r = nvt_download_firmware(&s->chip, &fw);
+-            if (r) {dlResult = r; continue;}
+-            mark(*s, 10);
+-            r = nvt_get_fw_info(&s->chip, &info);
+-            chosenFw = fwNames[fi];
+-            dlResult = (r == NVT_ERR_BUS) ? r : 0;
+-            if (!r) break;
+-            if (fi + 1 == fwCount) break;
++        const char *chosenFw = tm ? "tm" : "csot";
++        mark(*s, 8);
++        struct nvt_fw fw = {};
++        r = nvt_fw_parse(&fw, image, *length);
++        if (r || fw.count < 2) {fail(8, r ? r : NVT_ERR_FW); break;}
++        s->fwParts = fw.count; s->fwCasc = static_cast<unsigned>(fw.cascade_2nd_header);
++        s->fwIlm = fw.part[0].size; s->fwDlm = fw.part[1].size; s->fwSize = *length;
++        mark(*s, 9);
++        s->chip.reset_retries = 60;
++        r = nvt_download_firmware(&s->chip, &fw);
++        if (r) {fail(9, r); rows(*s); break;}
++        mark(*s, 10);
++        r = nvt_get_fw_info(&s->chip, &info);
++        if (!liuqin128::accept(fwSelect, r, info.pid, info.defaulted)) {
++            fail(10, r ? r : NVT_ERR_FW); rows(*s); break;
+         }
+-        if (dlResult) {fail(9, dlResult); rows(*s); break;}
+         s->vals[18] = info.fw_ver;
+         s->vals[19] = info.pid;
+         s->vals[20] = info.x_num;
+@@ -1120,6 +1109,9 @@ static void swipeThread(void *parameter, wait_result_t) {
+ extern "C" void native_touch_probe(void) {
+     unsigned stage = 0;
+     if (!PE_parse_boot_argn("touch", &stage, sizeof stage) || stage < 1 || native_touch_stage_req) return;
++    unsigned fw = liuqin128::unknown;
++    if (stage >= 4 && (!PE_parse_boot_argn("touch-fw", &fw, sizeof fw) ||
++                       !liuqin128::selected(fw))) {native_touch_error = -2; return;}
+     if (stage > 4) stage = 4;
+     native_touch_stage_req = stage;
+     thread_t thread = nullptr;
+diff --git a/porting.toml b/porting.toml
+index 631b4adc2991538245423a5efa0c2d8817d15f89..22a6bb7abe7109a3e55a15d35516ad320651f1c3 100644
+--- a/porting.toml
++++ b/porting.toml
+@@ -4,15 +4,15 @@ schema_version = 1
+ name = "liuqin"
+ soc = "SM8475"
+ os_profile = "macos-27.3-26C5035r"
+-summary = "Xiaomi Pad 6 Pro (liuqin, SM8475, 8 GB / 128 GB) UniXNU Format 2 device port targeting macOS 27.3 (26C5035r). Build-tested only; no real-device validation. Do not flash."
++summary = "Xiaomi Pad 6 Pro (liuqin, SM8475, 8 GB / 128 GB) UniXNU Format 2 device port targeting macOS 27.3 (26C5035r). Local diagnostic source variant. Host checks only. No hardware boot, no flash."
+ 
+ [[area]]
+ id = "configuration"
+ status = "implemented"
+ components = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "AppleKeyStoreState"]
+-paths = ["board.toml", "feeds.toml", "unixnu.lock", "configs/**", "patches/**", ".github/**", ".gitignore", "AGENTS.md", "README.md", "local.toml.example"]
++paths = [".gitmodules", "board.toml", "feeds.toml", "unixnu.lock", "configs/**", "patches/**", ".github/**", ".gitignore", "AGENTS.md", "README.md", "local.toml.example"]
+ inputs = [
+-  "Xiaomi Pad 6 Pro (liuqin / 23046RP50C), Qualcomm SM8475, 8 GB LPDDR5 + 128 GB UFS, Tianma panel (touch-fw=1).",
++  "Xiaomi Pad 6 Pro (liuqin / 23046RP50C), Qualcomm SM8475, 8 GB LPDDR5 + 128 GB UFS, OS1.0.5.0.UMYCNXM. Panel unconfirmed. Touch disabled by default.",
+   "Official UniXNU-sheng main Format 2 layout (schema_version = 2) with the official macOS 27.3 (26C5035r) OS profile.",
+   "Vendored SM8475 SoC source in soc/sm8475 because no public UniXNU-sm8475-common repository exists.",
+ ]
+@@ -67,7 +67,7 @@ completion = ["UEFI firmware volume and boot.img assemble locally with zero stat
+ limits = ["Firmware images are build-tested only and have not been booted on hardware."]
+ next_action = ["Boot the assembled image from RAM only after explicit device-testing approval."]
+ evidence = [
+-  { kind = "source", reference = "scripts/check-liuqin.py", result = "Static preflight checks DTB reservations, memory map, 128 GB userdata geometry, Tianma touch firmware identities and root-policy headers." },
++  { kind = "source", reference = "scripts/check-liuqin.py", result = "Static preflight checks DTB reservations, memory map, 128 GB userdata geometry, both touch firmware identities and root-policy headers." },
+ ]
+ 
+ [[area]]
+@@ -88,9 +88,9 @@ evidence = [{ kind = "source", reference = "package/CpuFreqProbe.cpp", result =
+ id = "memory"
+ status = "implemented"
+ components = []
+-paths = ["board.toml", "dts/liuqin.dts", "soc/sm8475/dts/**"]
++paths = [".gitmodules", "board.toml", "dts/liuqin.dts", "soc/sm8475/dts/**"]
+ inputs = ["8 GB liuqin SKU: low DRAM bank plus high bank; owned window 0x100000000 with 64 excluded/outside-range slots."]
+-configuration = ["payload.adt owned_memory_size = 0x100000000 reserves headroom for firmware allocations inside the 8 GB high bank.", "Data uses packed ramdisk seed and persistent data-persist=2 with volume UUID F7F986C9-5BA6-4248-B29F-D978C43D4D25."]
++configuration = ["payload.adt owned_memory_size = 0x100000000 reserves headroom for firmware allocations inside the 8 GB high bank.", "Diagnostic profile uses a 3 GiB sparse seed and data-persist=0. Actual memory pressure is unverified."]
+ procedure = ["Check kern.bootargs and the boot memory report when a hardware run is authorized."]
+ findings = ["The owned window is sized for 8 GB hardware instead of the 12/16 GB sheng large window."]
+ completion = ["Memory map adopted without holes or overlap on hardware."]
+@@ -118,8 +118,8 @@ findings = [
+   "The upstream BootLog.c and BootDiagExport.c expect full diagnostic providers; liuqin generates hidden weak defaults for unselected providers at build time.",
+ ]
+ completion = ["Root policy tables verify against the shipped signed headers and static kernel preflight reports all three windows."]
+-limits = ["UFS and root mounting are build-tested only; hardware verification is pending."]
+-next_action = ["Run a RAM boot and retain the serial log before any storage flashing."]
++limits = ["Stock firmware and adb identity cross-check only. Actual GPT is unavailable. No root volume installed."]
++next_action = ["Verify the exact GPT and a complete non-writing boot path before proposing any hardware test."]
+ evidence = [
+   { kind = "source", reference = "scripts/policies/macos-27.3-26C5035r/OS/verification.json", result = "Recorded RSA and 4096-byte block verification for the shipped macOS 27.3 OS policy header." },
+   { kind = "source", reference = "scripts/prepare-macos-install.py", result = "Prepares the local Data seed and VerifiedRoot hash-table objects for OS, SystemOS and App." },
+@@ -143,15 +143,15 @@ evidence = [{ kind = "source", reference = "scripts/build-liuqin-gop-display-27.
+ id = "input"
+ status = "implemented"
+ components = ["QcomGeniSpi", "ShengHidInput", "ShengNovatekTouch"]
+-paths = ["drivers/ShengHidInput/**", "drivers/ShengNovatekTouch/**", "package/TouchProbe.cpp", "package/ButtonProbe.cpp", "package/HidInputProbe.cpp", "package/TouchBoard.h", "package/TouchLid.h", "firmware/novatek/**"]
+-inputs = ["Tianma panel touch firmware novatek_nt36532_m81_fw_tm.bin (default touch-fw=1), CSOT firmware also present for touch-fw=0."]
+-configuration = ["kernel_args enable touch=4, touch-hid=1, touch-fw=1, buttons=1 and offline-hid-input=1.", "ShengHidInput and ShengNovatekTouch were updated from official main; liuqin retains its touch probe/firmware selection logic."]
++paths = ["package/LiuqinPanelPolicy.h", "drivers/ShengHidInput/**", "drivers/ShengNovatekTouch/**", "package/TouchProbe.cpp", "package/ButtonProbe.cpp", "package/HidInputProbe.cpp", "package/TouchBoard.h", "package/TouchLid.h", "firmware/novatek/**"]
++inputs = ["Both panels occur in Xiaomi vendor DTBO index 15. Never infer the selected panel from bundled assets."]
++configuration = ["Default has touch=0, touch-hid=0. Lab profiles tie CSOT to touch-fw=0 and Tianma to touch-fw=1.", "ShengHidInput and ShengNovatekTouch were updated from official main; the local touch probe requires an explicit selection and validates the reported project ID."]
+ procedure = ["Check touch firmware hash during preflight; inspect HID input rows after a future hardware boot."]
+-findings = ["The liuqin board compiles both touch firmware blobs and selects Tianma by default."]
++findings = ["The local driver does not try an alternate firmware. Camera, audio, and physical input remain unverified."]
+ completion = ["Touch and button probes compile and link."]
+ limits = ["Touch, pen/cover and button behavior are not hardware-tested."]
+ next_action = ["Verify touch reports and button events on hardware."]
+-evidence = [{ kind = "source", reference = "scripts/check-liuqin.py", result = "Checks both Novatek NT36532 firmware blob SHA-256 identities and touch-fw=1." }]
++evidence = [{ kind = "source", reference = "scripts/check-liuqin.py", result = "Checks both Novatek NT36532 firmware blob SHA-256 identities and per-profile touch settings." }]
+ 
+ [[area]]
+ id = "gpu"
+@@ -187,7 +187,7 @@ status = "implemented"
+ components = []
+ paths = ["package/AudioProbe.cpp", "package/ShengAudioService.cpp", "package/ShengGpr.c", "package/ShengAudioReach.c", "package/LiuqinCs35l41.c", "package/AdspProbe.cpp", "package/AdspFirmware.c", "hal/**", "scripts/build-sheng-audio-hal.py"]
+ inputs = ["SM8475 ADSP PAS1 firmware and liuqin CS35L41 amplifier support; macOS audio HAL built from hal/ShengAudioPlugIn.c."]
+-configuration = ["kernel_args enable adsp=2, audio=5 and the liuqin audio probe bits; ADSP lock serialization lives in package/LiuqinScmLock.c."]
++configuration = ["The diagnostic profile sets adsp=0, audio=0, battery=0 and bluetooth=0. Hardware operation remains untested."]
+ procedure = ["Build the macOS audio HAL as part of runtime packaging; inspect ADSP and audio rows after a future hardware boot."]
+ findings = ["The liuqin audio path retains the CS35L41 amplifier source and board-specific ADSP addresses from the device port."]
+ completion = ["Audio HAL and kernel audio objects build cleanly."]
+@@ -232,10 +232,10 @@ status = "implemented"
+ components = []
+ paths = ["package/**", "scripts/gen-liuqin-weak-defaults.py", "scripts/read-liuqin-log.py"]
+ inputs = ["Upstream main BootLog/BootDiagExport sources plus liuqin weak-default generator for optional providers not selected by liuqin."]
+-configuration = ["UFS log boot argument log=1 is enabled in payload.kernel_args.", "BootLogDefaults and BootDiagExport weak imports are resolved with generated hidden weak defaults at kernel archive build time."]
+-procedure = ["Read UFS logs with scripts/read-liuqin-log.py after a future hardware boot; kernel build fails on any unresolved symbol."]
++configuration = ["Local UFS storeMode and logMode always return zero. Boot arguments also disable these paths.", "BootLogDefaults and BootDiagExport weak imports are resolved with generated hidden weak defaults at kernel archive build time."]
++procedure = ["Run offline host tests. No UFS export path is enabled in this profile."]
+ findings = ["Comma-separated weak_import declarations and struct/enum types for BootLog/BootDiagExport are handled by scripts/gen-liuqin-weak-defaults.py, compiled with their matching osfmk/BSD kernel recipes."]
+ completion = ["Kernel links with the full upstream diagnostic sources and no unresolved diagnostic symbols."]
+ limits = ["Diagnostic output has not been collected from hardware."]
+ next_action = ["Collect UFS logs from a first non-destructive RAM boot when testing is authorized."]
+-evidence = [{ kind = "source", reference = "scripts/gen-liuqin-weak-defaults.py", result = "Generates hidden weak defaults for unselected optional diagnostic providers." }]
+\ No newline at end of file
++evidence = [{ kind = "source", reference = "scripts/gen-liuqin-weak-defaults.py", result = "Generates hidden weak defaults for unselected optional diagnostic providers." }]
+diff --git a/scripts/build-identity-ethernet.py b/scripts/build-identity-ethernet.py
+index a43c76ae3c30137d1bb1f8371a33ca43f4c3e552..bdbc687799be93ebe8e7246e9f05ae6397ebf510 100644
+--- a/scripts/build-identity-ethernet.py
++++ b/scripts/build-identity-ethernet.py
+@@ -35,7 +35,9 @@ def main():
+     tree=Path.cwd();device=Path(os.environ['UNIXNU_DEVICE']);out=tree/'build/liuqin-identity-ethernet';out.mkdir(parents=True,exist_ok=True)
+     source=device/'drivers/LiuqinIdentityEthernet/LiuqinIdentityEthernet.cpp';fixture=device/'scripts/net-ether-26C5035r.json'
+     abi=json.loads(fixture.read_text());slots=[(int(t,16),int(d,16)) for t,d in abi['slots']];slide=int(abi['collection_slide'],16)
+-    kc=Path(os.environ['UNIXNU_KERNELCACHE'])
++    default_cache=Path(os.environ.get('UNIXNU_ROOT') or (device.parent/'UniXNU'))/'out/ipsw/26C5035r/kernelcache.decompressed'
++    kc=Path(os.environ.get('UNIXNU_KERNELCACHE') or default_cache)
++    require(kc.is_file(), 'Missing decompressed 26C5035r kernelcache. Run the local preparation stage first.')
+     require(sha(kc)==abi['kernelcache_sha256']=='d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9','pinned KC identity')
+     record=json.loads((tree/'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json').read_text().strip().rstrip(','))
+     include=out/'include/IOKit';include.mkdir(parents=True,exist_ok=True)
+diff --git a/scripts/check-liuqin.py b/scripts/check-liuqin.py
+index a38fbd446b9e85f2db35e530c63252b0e6cba25d..f60df033ff85ab6902e74de2fb1f45050b068619 100644
+--- a/scripts/check-liuqin.py
++++ b/scripts/check-liuqin.py
+@@ -7,12 +7,13 @@ from pathlib import Path
+ import re
+ import subprocess
+ import tomllib
++import argparse
+ 
+ UEFI = Path(os.environ.get('UNIXNU_UEFI') or 'uefi-sheng')
+ DEVICE = Path(os.environ.get('UNIXNU_DEVICE') or '.')
+ PLATFORM = UEFI / 'Platforms/Xiaomi/liuqinPkg'
+ DTB = Path('build/liuqin/liuqin.dtb')
+-BOARD = tomllib.loads((DEVICE / 'board.toml').read_text())
++BOARD = tomllib.loads((DEVICE / 'board.toml').read_text(encoding='utf-8'))
+ 
+ 
+ def cells(node, prop):
+@@ -79,7 +80,7 @@ def main():
+         errors.append('stack configuration does not match memory descriptor')
+     if not any(n == 'DRAM High Main' and a == 0x840000000 for n, a, s, _ in rows):
+         errors.append('8 GB high DRAM map descriptor missing')
+-    if any(a >= 0x980000000 for _, a, s, _ in rows):
++    if any(a + s > 0x980000000 for _, a, s, _ in rows):
+         errors.append('memory descriptor exceeds the 8 GB high DRAM end 0x980000000')
+ 
+     userdata = BOARD['userdata']
+@@ -87,8 +88,39 @@ def main():
+     if capacity != 113596411904:
+         errors.append(f'8 GB + 128 GB userdata capacity changed: {capacity}')
+     payload = BOARD['payload']
+-    if 'touch-fw=1' not in payload.get('kernel_args', []):
+-        errors.append('Tianma touch-fw=1 kernel argument missing')
++    args = payload.get('kernel_args', [])
++    def values(key):
++        return [v.partition('=')[2] for v in args if v.partition('=')[0] == key]
++    variants = {
++        'lq128-off': (['0'], ['0'], []),
++        'lq128-csot': (['4'], ['1'], ['0']),
++        'lq128-tm': (['4'], ['1'], ['1']),
++    }
++    tags = values('build-tag')
++    if len(tags) != 1 or variants.get(tags[0]) != tuple(values(k) for k in ('touch','touch-hid','touch-fw')):
++        errors.append('panel selection missing, conflicting or inconsistent with profile')
++    if len(' '.join(args).encode()) > 1000:
++        errors.append('kernel arguments exceed the lab limit')
++    if (any(values(k) != ['0'] for k in ('log','data-persist')) or 'install' in payload or
++        values('data-reset') or payload['adt'].get('persistent_data') is not False or
++        payload['runtime']['data_gib'] != 3):
++        errors.append('unexpected Data, log or installation settings')
++    if (BOARD['board']['name'], BOARD['board']['soc'], BOARD['firmware']['defines']['LIUQIN_RAM_GB']) != ('liuqin','SM8475','8'):
++        errors.append('device or memory variant mismatch')
++    if (userdata['first_lba'],userdata['last_lba'],userdata['lba_bytes']) != (2758144,30491642,4096):
++        errors.append('unexpected reference geometry; physical GPT has not been verified')
++    if DTB.is_file():
++        ids = cells('/', 'qcom,msm-id')
++        if ids != [0x213, 0x10000]:
++            errors.append('expected only the verified SM8475 revision')
++        if cells('/', 'qcom,board-id') != [0x10008, 0] or cells('/', 'xiaomi,miboard-id') != [0x10, 0]:
++            errors.append('board identity differs from OS1.0.5.0.UMYCNXM overlay 15')
++        by_address = {(a,s) for _,a,s in reservations}
++        if (('splash_region',0xb8000000,0x2b00000) not in reservations or
++                len(by_address) != len(reservations) or BOARD['bootimg'].get('dtb_node')):
++            errors.append('missing or duplicate ABL splash reservation')
++        if not {(0xb8000000,0x2b00000),(0xa7000000,0x400000),(0x9fd00000,0x3100000)} <= by_address:
++            errors.append('stock memory reservation missing')
+     for name, digest in (
+         ('novatek_nt36532_m81_fw_tm.bin', '3d9737da5e0fc3ea64e340c495067d4d6dcbd5ca2a2351fe955ec88fab35da1e'),
+         ('novatek_nt36532_m81_fw_csot.bin', '2582cf81d6eeb69b57cb8b18b2afe683e9cd7e20ed0be390e14ed75302b0c584'),
+@@ -119,6 +151,9 @@ def main():
+         'static_errors': errors,
+         'runtime_ram_verified': False,
+         'hardware_boot_demonstrated': False,
++        'profile': tags,
++        'physical_gpt_verified': False,
++        'installable': False,
+     }
+     Path('build/liuqin').mkdir(parents=True, exist_ok=True)
+     Path('build/liuqin/check.json').write_text(json.dumps(report, indent=2) + '\n')
+@@ -130,4 +165,9 @@ def main():
+ 
+ 
+ if __name__ == '__main__':
+-    main()
+\ No newline at end of file
++    parser = argparse.ArgumentParser()
++    parser.add_argument('--inspect-board', type=Path, help='Host-only test of a proposed board file')
++    options = parser.parse_args()
++    if options.inspect_board:
++        BOARD = tomllib.loads(options.inspect_board.read_text(encoding='utf-8'))
++    main()
+diff --git a/scripts/package.sh b/scripts/package.sh
+index 9f52e788e16970f069bd5723bcc9be6b768f2d3d..3078b8da90cc3e4f999c1b00105b78afce1a342d 100644
+--- a/scripts/package.sh
++++ b/scripts/package.sh
+@@ -149,6 +149,11 @@ export UNIXNU_GPU_BACKEND="$GPU_BACKEND"
+ export UNIXNU_UNIQUE_CHIP_ID="${UNIXNU_UNIQUE_CHIP_ID:-00000001}"
+ export LIUQIN_RAM_GB=8
+ export UNIXNU_ROOT="$ROOT"
++export UNIXNU_DEVICE="$DEVICE"
++if [ -n "$UEFI_ARG" ]; then
++  UEFI_ARG=$(cd "$UEFI_ARG" && pwd)
++  export UNIXNU_UEFI="$UEFI_ARG"
++fi
+ 
+ # Device-side core patches (initrd FAT scan, fileset-reference stubs, Adreno740
+ # board dependency, OpenSSL discovery). Apply idempotently before any build step.
+@@ -182,6 +187,9 @@ if [ "$DRY_RUN" = 1 ]; then
+ fi
+ 
+ # Prepare the Data seed and signed root windows even when invoked directly.
++if [ -n "$UEFI_ARG" ] && [ ! -f "$UEFI_ARG/Resources/Configs/liuqin.toml" ]; then
++  python3 "$DEVICE/scripts/prepare-uefi-overlay.py"
++fi
+ if [ -f "$DEVICE/scripts/prepare-macos-install.py" ]; then
+   python3 "$DEVICE/scripts/prepare-macos-install.py" --page-size "$PAGE_SIZE_LABEL"
+ fi
+@@ -225,4 +233,4 @@ CONFIG_DIR_NAME="${DEFCONFIG_OVERRIDE%_defconfig}"
+ WORK_DIR="$ROOT/out/liuqin/$OS_PROFILE/$CONFIG_DIR_NAME"
+ if [ -f "$WORK_DIR/boot/boot.img" ]; then
+   cp -f "$WORK_DIR/boot/boot.img" "$WORK_DIR/boot/boot-${RAM_LABEL}.img"
+-fi
+\ No newline at end of file
++fi
+diff --git a/scripts/prepare-macos-install.py b/scripts/prepare-macos-install.py
+index fb85b57ea0d3740f24e02072305399feae481475..8fea1fe6eaee006b2390fbc9d639e25186265ffe 100644
+--- a/scripts/prepare-macos-install.py
++++ b/scripts/prepare-macos-install.py
+@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
+ from unixnu.cli import parser as cli_parser, prepare, cmd_defconfig
+ from unixnu import config as cfg
+ from unixnu.config import Context
+-from unixnu.ipsw import Ipsw
++from unixnu.ipsw import Ipsw, kernelcache
+ from unixnu.userdata import disk_blocks, image_size
+ 
+ 
+@@ -51,6 +51,9 @@ def main():
+     ctx = Context(cli_parser().parse_args(['build', 'kernel', '-D', str(DEVICE), '--os', 'macos-27']))
+     prepare(ctx, ['kernel'])
+     source = Ipsw(ctx)
++    # The identity Ethernet archive needs this file earlier than XNU prelink.
++    if not os.environ.get('UNIXNU_KERNELCACHE'):
++        kernelcache(ctx, source)
+     runtime = ctx.work / 'runtime'
+     runtime.mkdir(parents=True, exist_ok=True)
+     seed = runtime / 'data.dbr'
+@@ -107,4 +110,4 @@ def main():
+ 
+ 
+ if __name__ == '__main__':
+-    main()
+\ No newline at end of file
++    main()

@@ -1,0 +1,72 @@
+name: Liuqin 8+128 lab build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: liuqin-lab
+  cancel-in-progress: false
+jobs:
+  compile:
+    if: github.repository == 'guangyidai/liuqin-8g128-build' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 310
+    defaults:
+      run:
+        shell: bash
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ENV_HINTS: '1'
+      GIT_TERMINAL_PROMPT: '0'
+      UNIXNU_IPSW_JOBS: '6'
+      UNIXNU_IPSW_BUILD: '26C5035r'
+      UNIXNU_XNU_TARGET: macosx
+      UNIXNU_PAGE_SIZE: '16384'
+      UNIXNU_GPU_BACKEND: m2v
+      UNIXNU_UNIQUE_CHIP_ID: '00000001'
+      UNIXNU_DEVICE: ${{ github.workspace }}/device
+      UNIXNU_UEFI: ${{ github.workspace }}/uefi-sheng
+      UNIXNU_ROOT: ${{ github.workspace }}/UniXNU
+      WORK: ${{ github.workspace }}/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Initialise encrypted return
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir sealed
+          curl -fsSL --retry 4 -o "$RUNNER_TEMP/age.tgz" https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-darwin-arm64.tar.gz
+          (cd "$RUNNER_TEMP"; echo '4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876  age.tgz' | shasum -a 256 -c -; tar -xzf age.tgz age/age)
+          "$RUNNER_TEMP/age/age" -R recipient.txt -o "$RUNNER_TEMP/probe.age" recipient.txt
+          uname -m
+          sw_vers
+          df -h .
+          ls -d /Applications/Xcode*.app
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Pin device, UEFI and UniXNU
+        run: bash ci.sh sources
+      - name: Resolve build tools
+        run: bash ci.sh tools
+      - name: Validate board and prepare system inputs
+        run: bash ci.sh inputs
+      - name: Compile XNU, drivers, firmware and boot image
+        run: bash ci.sh package
+      - name: Check boot container and seal locally addressed output
+        run: bash ci.sh seal
+      - name: Seal diagnostics
+        if: always()
+        run: bash ci.sh diagnose
+      - name: Transfer ciphertext only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: liuqin-lab-${{ github.run_id }}-${{ github.run_attempt }}
+          path: sealed/*.age
+          compression-level: 0
+          if-no-files-found: warn
+          retention-days: 1

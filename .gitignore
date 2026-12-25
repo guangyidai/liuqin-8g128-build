@@ -1,0 +1,11 @@
+*
+!/.gitignore
+!/.github/
+!/.github/workflows/
+!/.github/workflows/build.yml
+!/ci.sh
+!/board.patch
+!/recipient.txt
+!/README.md
+!/verify_boot.py
+!/LICENSE
