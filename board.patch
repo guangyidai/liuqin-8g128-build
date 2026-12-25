@@ -8,19 +8,28 @@ index 0000000000000000000000000000000000000000..048e57880b825cb05c1d76514da987a5
 +	path = drivers/SoftwareAES
 +	url = https://github.com/UniXNU/SoftwareAES.git
 diff --git a/README.md b/README.md
-index 93d8e3380e083231dcf34e6bb8961a8c51ea1881..6be18ca649418b3109b5ee24698fb4699c02bce8 100644
+index 93d8e3380e083231dcf34e6bb8961a8c51ea1881..eae2afb23e808c93b9dd8e1c4f6cdc1e8c019339 100644
 --- a/README.md
 +++ b/README.md
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,9 @@
  > 此源码仅经过构建测试，未经实机测试，请勿刷入设备。
++
++> 独立分区实验版只在独立的 unixnu 分区查找根卷，保留安卓启动链的设计依赖外部临时引导。未创建分区或开机菜单，未做真机验证。下文是原上游记录，不能作为本版本的安装步骤。
 +
 +> **Local 8+128 lab source, not an installer.** The original text below describes the upstream build. The local board disables touch by default, has a 3 GiB diagnostic seed, no persistent Data/log writer, no install entry and no hardware qualification. See ../README.md. Do not boot or flash.
 +
  > Build-tested only; not tested on real hardware. Do not flash.
  
  # UniXNU-liuqin（Xiaomi Pad 6 Pro / SM8475）
+@@ -115,4 +120,4 @@ python3 "$UNIXNU_DEVICE/scripts/build-userdata-macos.py" --page-size 16k
+ 
+ ## 许可与来源
+ 
+-项目主体采用 BSD-2-Clause-Patent（见 `LICENSE`）；`drivers/`、`firmware/`、`hal/` 等目录中的组件保留各自上游许可与来源说明（官方 main 同步的 `ShengUfs`、`ShengHidInput`、`ShengNovatekTouch`、`QcomDwc3`、`QcaBluetooth`、`SoftwareAES` 保留其 `LICENSE`/`NOTICE`/`README.md`）。设备仓库结构源自早期 `UniXNU-liuqin` Format 2 布局，并针对 8 GB + 128 GB / Tianma / macOS 27.3 与官方 main 重新适配；上游版本与锁文件见 `unixnu.lock` 与 `feeds.toml`。
+\ No newline at end of file
++项目主体采用 BSD-2-Clause-Patent（见 `LICENSE`）；`drivers/`、`firmware/`、`hal/` 等目录中的组件保留各自上游许可与来源说明（官方 main 同步的 `ShengUfs`、`ShengHidInput`、`ShengNovatekTouch`、`QcomDwc3`、`QcaBluetooth`、`SoftwareAES` 保留其 `LICENSE`/`NOTICE`/`README.md`）。设备仓库结构源自早期 `UniXNU-liuqin` Format 2 布局，并针对 8 GB + 128 GB / Tianma / macOS 27.3 与官方 main 重新适配；上游版本与锁文件见 `unixnu.lock` 与 `feeds.toml`。
 diff --git a/board.toml b/board.toml
-index 4a3423814bf9ad95bede55bd8cd8b047e80253b6..440528ff31e97130072b2e17a01a2838ccdb7b3c 100644
+index 4a3423814bf9ad95bede55bd8cd8b047e80253b6..0bd8b1bc58a708740ed90accc17cf865e2e719bc 100644
 --- a/board.toml
 +++ b/board.toml
 @@ -13,7 +13,8 @@
@@ -33,12 +42,16 @@ index 4a3423814bf9ad95bede55bd8cd8b047e80253b6..440528ff31e97130072b2e17a01a2838
  #   logical-block-size = 0x1000 (4096 bytes)
  #   /dev/block/sda35 (userdata) = 113,596,411,904 bytes (105.79 GiB = 27,733,499 4 KiB sectors)
  # LUN 0 GPT: first_lba = 0x2A1600 (2758144), last_lba = 0x1D15CDA (30491642)
-@@ -92,7 +93,7 @@
- "timeout" = 1
+@@ -89,10 +90,10 @@
+ ["payload"]
+ "volume" = "LIUQINESP"
+ "size_mib" = 256
+-"timeout" = 1
++"timeout" = 6
  "root_policies" = "{tree}/build/sheng-source-storage/root-policies.bin"
  "loader" = "firmware"
 -"title" = "macOS 27.3 (liuqin)"
-+"title" = "liuqin 8+128 / lab only / no install"
++"title" = "liuqin 8+128 / unixnu volume / read-only lab"
  "dram_size" = "0x80000000"
  "panic_screen" = true
  "kernel_args" = [
@@ -61,7 +74,7 @@ index 4a3423814bf9ad95bede55bd8cd8b047e80253b6..440528ff31e97130072b2e17a01a2838
 -  "log=1",
 -  "build-tag=lq-mac27",
 +  "log=0",
-+  "build-tag=lq128-off",
++  "build-tag=lq128-dual",
    "apfs-boot-shim=1",
    "usb=1",
 -  "adsp=2",
@@ -141,7 +154,7 @@ index 4a3423814bf9ad95bede55bd8cd8b047e80253b6..440528ff31e97130072b2e17a01a2838
 \ No newline at end of file
 +"macos-27.3-26C5035r" = "liuqin_macos_defconfig"
 diff --git a/drivers/ShengUfs/NativeUfs.cpp b/drivers/ShengUfs/NativeUfs.cpp
-index f35f6a7b4807780734a3d1ca1972067c58a47c8c..f8c1fb2d33c524186ca873ceec8298c9827b7bda 100644
+index f35f6a7b4807780734a3d1ca1972067c58a47c8c..09995e3a7e8875ae447b49ef22bf96a0982becd8 100644
 --- a/drivers/ShengUfs/NativeUfs.cpp
 +++ b/drivers/ShengUfs/NativeUfs.cpp
 @@ -1932,13 +1932,8 @@ static uint64_t reserveBlocks (void)
@@ -176,6 +189,188 @@ index f35f6a7b4807780734a3d1ca1972067c58a47c8c..f8c1fb2d33c524186ca873ceec8298c9
  }
  
  // Returns 1 with the window's first absolute LBA and size in 4096-byte blocks, 0 on refusal (reason in *why, may be null).
+@@ -2519,7 +2509,7 @@ public:
+   char *getVendorString () override { return const_cast<char *> ("Native"); }
+   char *getProductString () override { return label; }
+   char *getRevisionString () override { return const_cast<char *> ("1.0"); }
+-  char *getAdditionalDeviceInfoString () override { return const_cast<char *> ("UFS LUN 0 userdata window, read-only"); }
++  char *getAdditionalDeviceInfoString () override { return const_cast<char *> ("UFS LUN 0 unixnu window, read-only"); }
+   IOReturn reportBlockSize (UInt64 *value) override { *value = 512; return kIOReturnSuccess; }
+   IOReturn reportEjectability (bool *value) override { *value = false; return kIOReturnSuccess; }
+   IOReturn reportMaxValidBlock (UInt64 *value) override { *value = bytes / 512 - 1; return kIOReturnSuccess; }
+@@ -3422,7 +3412,7 @@ bool NativeUfs::start (IOService *provider)
+     adoptAndRead (probe);
+   }
+   if (probe == 10) {
+-    // Read-only check before anything is flashed: LUN 0 GPT -> "userdata" -> its first block.
++    // Read-only check before anything is flashed: LUN 0 GPT -> "unixnu" -> its first block.
+     const char *why = "";
+     if (!hostBringUp (&why)) {
+       panic ("NATIVE_UFS root check: bring-up failed: %s", why);
+@@ -3432,7 +3422,7 @@ bool NativeUfs::start (IOService *provider)
+       panic ("NATIVE_UFS root check: %s", why);
+     }
+     panic ("NATIVE_UFS root check\n"
+-           "userdata first=%llx last=%llx\n"
++           "unixnu first=%llx last=%llx\n"
+            "block0 magic %08x %08x ext4magic=%04x ext4blocks=%u\n"
+            "manifest status=%u windows=%u",
+            layout->userdataFirst, layout->userdataLast, layout->magic0, layout->magic1,
+@@ -3460,7 +3450,7 @@ bool NativeUfs::start (IOService *provider)
+       }
+     }
+     panic ("NATIVE_UFS root windows\n"
+-           "userdata first=%llx last=%llx manifest status=%u windows=%u\n"
++           "unixnu first=%llx last=%llx manifest status=%u windows=%u\n"
+            "w0 %s off=%llx size=%llx gpt=%08x %08x read=%u\n"
+            "w1 %s off=%llx size=%llx gpt=%08x %08x read=%u\n"
+            "w0 sha %08x %08x %08x %08x\n"
+@@ -3532,7 +3522,7 @@ bool NativeUfs::startRoot (IOService *provider)
+   native_ufs_root_step = 3;
+   if (layout->manifestStatus != 0) {
+     rootDiagnosticFailure ("root manifest rejected");
+-    IOLog ("NativeUfs: no valid root manifest in userdata (status %u, magic %08x %08x)\n",
++    IOLog ("NativeUfs: no valid root manifest in unixnu (status %u, magic %08x %08x)\n",
+            layout->manifestStatus, layout->magic0, layout->magic1);
+     IOFree (layout, sizeof (RootLayout));
+     return false;
+diff --git a/drivers/ShengUfs/README.md b/drivers/ShengUfs/README.md
+index e491462bb25a952028debf1e75e60694b42d2a8f..a191095d9d06b8a96f276f477c123ab476b29806 100644
+--- a/drivers/ShengUfs/README.md
++++ b/drivers/ShengUfs/README.md
+@@ -1,5 +1,10 @@
+ # ShengUfs
+ 
++The liuqin dual-volume lab build only accepts an aligned Linux-data partition
++named unixnu immediately after Android userdata. Both must exist with distinct
++partition GUIDs. No fallback to userdata, no log or persistent Data writer.
++This describes a storage reader and does not install a boot selector.
++
+ Qualcomm SM8550 UFS transport and persistent APFS/root storage driver for UniXNU.
+ 
+ - Supports 16 KiB CPU + 4 KiB SMMU hybrid operation, Stage-1 WB-IS coherent DMA, Auto-Hibern8, pipelined multi-slot `readv`, runtime-only UFS WriteBooster flag enablement, non-quarantining QSEE RPMB pass-through (`native_ufs_rpmb_transfer`), 96 MiB coherent WCN7850 Wi-Fi DMA, and 16x64 MiB DPU SMMU slots with per-range `TLBIVA`.
+diff --git a/drivers/ShengUfs/RootDiagnostics.h b/drivers/ShengUfs/RootDiagnostics.h
+index f8188dc225812b2a0c5a5e2f306344ab91b93144..452ebd620df709056d06354773fd68f076dce525 100644
+--- a/drivers/ShengUfs/RootDiagnostics.h
++++ b/drivers/ShengUfs/RootDiagnostics.h
+@@ -33,7 +33,7 @@ static inline int formatUfsRootDiagnostics(char *buffer, size_t capacity,
+     "QUEUE rsr=%x ahit=%x polls=%u dbSeen=%x isSeen=%x isBefore=%x contiguous=%llx\n"
+     "FAULT global=%x->%x syn=%x cb=%x->%x syn=%x far=%llx id2=%x cba2r=%x\n"
+     "UIC pa=%08x dl=%08x net=%08x tr=%08x dme=%08x\n"
+-    "GPT/read lba=%llx userdata=%llx..%llx magic=%08x %08x manifest=%u\n"
++    "GPT/read lba=%llx unixnu=%llx..%llx magic=%08x %08x manifest=%u\n"
+     "WINDOWS found=%u prepared=%u published=%u bytes=%llx policies=%llu verify=%08x\n"
+     "IO reads=%llu failures=%llu pubPhase=%u window=%u\n",
+     title, reason, d.stage, d.result, d.cap, d.version, d.hcs, d.hce, d.doorbell, d.interrupt,
+diff --git a/drivers/ShengUfs/RootLayout.h b/drivers/ShengUfs/RootLayout.h
+index 82851d629597231f6f6bedfe76f8be6c8b97c104..466abf66d12d0d142e8f48ad43be31d1056b328d 100644
+--- a/drivers/ShengUfs/RootLayout.h
++++ b/drivers/ShengUfs/RootLayout.h
+@@ -4,13 +4,13 @@
+ // ---- LUN 0 GPT and the root-image manifest -------------------------------------------------
+ struct RootWindow {
+   char name[32];
+-  uint64_t offset;   // bytes from the start of the userdata partition
++  uint64_t offset;   // bytes from the start of the selected unixnu partition
+   uint64_t size;     // bytes
+   uint8_t sha256[32];
+ };
+ 
+ struct RootLayout {
+-  uint64_t userdataFirst, userdataLast;   // 4096-byte LBAs on LUN 0
++  uint64_t userdataFirst, userdataLast;   // existing ABI names: unixnu start/end, never Android LBAs
+   uint64_t imageBytes;                    // size of the flashed root image from the manifest (0 when none)
+   uint64_t gptEntriesLba;                 // GPT facts recorded for the persistent store's before/after comparison
+   uint32_t gptHeaderCrc, gptEntriesCrc, gptEntryCount;
+@@ -56,8 +56,18 @@ static bool rootEntryUsed (const uint8_t *entry)
+   return used != 0;
+ }
+ 
+-// Find the partition named "userdata" in LUN 0's primary GPT (4096-byte sectors), then read the
+-// manifest at its first block. Read-only. Returns false only if the GPT itself is unusable.
++// Accept only the layout created by the separate-volume UniXNU planner.
++// There is deliberately no fallback to Android userdata or a fixed LBA.
++static bool liuqinLabel (const uint8_t *entry, const char *wanted)
++{
++  for (unsigned i = 0; i < 36; ++i) {
++    if (entry[56 + 2*i + 1] || entry[56 + 2*i] != static_cast<uint8_t>(*wanted)) return false;
++    if (!*wanted) return true;
++    ++wanted;
++  }
++  return false;
++}
++
+ static bool findRootLayout (RootLayout *layout, const char **why)
+ {
+   gRootDiagnostic.stage = "GPT header";
+@@ -105,8 +115,13 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+     *why = "GPT entries CRC";
+     return false;
+   }
+-  static const char wanted[] = "userdata";
+-  bool found = false;
++  // scripts/dual_sys/gpt.py LINUX_DATA in on-disk EFI byte order.
++  static const uint8_t unixnuType[16] = {
++    0xaf,0x3d,0xc6,0x0f,0x83,0x84,0x72,0x47,0x8e,0x79,0x3d,0x69,0xd8,0x47,0x7d,0xe4
++  };
++  bool found = false, androidFound = false;
++  uint64_t androidEnd = 0;
++  uint8_t androidID[16] = {}, unixnuID[16] = {};
+   for (uint32_t index = 0; index < count; index++) {
+     const uint8_t *entry = gScratch + index * 128;
+     if (!rootEntryUsed (entry)) continue;
+@@ -122,25 +137,30 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+         return false;
+       }
+     }
+-    bool match = true;
+-    for (unsigned c = 0; c < sizeof (wanted); c++) {
+-      if (entry[56 + 2 * c] != static_cast<uint8_t> (wanted[c]) || entry[57 + 2 * c] != 0) {
+-        match = false;
+-        break;
++    if (liuqinLabel(entry, "userdata")) {
++      if (androidFound || !rootEntryUsed(entry + 16)) {
++        *why = "ambiguous Android partition";
++        return false;
+       }
++      androidFound = true;
++      androidEnd = entryLast;
++      memcpy(androidID, entry + 16, 16);
+     }
+-    if (match) {
+-      if (found) {
+-        *why = "duplicate userdata partition";
++    if (liuqinLabel(entry, "unixnu")) {
++      if (found || memcmp(entry, unixnuType, 16) || !rootEntryUsed(entry + 16) ||
++          (entryFirst & 255) || ((entryLast + 1) & 255)) {
++        *why = "invalid or duplicate unixnu partition";
+         return false;
+       }
+-      layout->userdataFirst = le64 (entry + 32);
+-      layout->userdataLast = le64 (entry + 40);
++      memcpy(unixnuID, entry + 16, 16);
++      layout->userdataFirst = entryFirst;
++      layout->userdataLast = entryLast;
+       found = true;
+     }
+   }
+-  if (!found || layout->userdataLast < layout->userdataFirst) {
+-    *why = "no userdata partition";
++  if (!found || !androidFound || androidEnd + 1 != layout->userdataFirst ||
++      !memcmp(androidID, unixnuID, 16)) {
++    *why = "no separate unixnu volume after userdata";
+     return false;
+   }
+   gRootDiagnostic.first = layout->userdataFirst;
+@@ -148,7 +168,7 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+   gRootDiagnostic.stage = "root manifest";
+   // First block of the partition: manifest if the root image was flashed, ext4 otherwise.
+   if (hostRead4k (0, layout->userdataFirst, 1, gScratch) != kIOReturnSuccess) {
+-    *why = "userdata first block read";
++    *why = "unixnu first block read";
+     return false;
+   }
+   layout->magic0 = le32 (gScratch);
 diff --git a/dts/liuqin.dts b/dts/liuqin.dts
 index c7a5847b906f8bdad330e1200ff9130fde26ee10..b94f8d577b03820585c65ccee13d58fdf8930533 100644
 --- a/dts/liuqin.dts
@@ -247,6 +442,37 @@ index 0000000000000000000000000000000000000000..2f3ee3c922d2982db39e6ba17843e63d
 +    return selected(choice) && status == 0 && !defaulted && pid == expectedPid(choice);
 +}
 +}
+diff --git a/package/SourceStorage.cpp b/package/SourceStorage.cpp
+index f156781d606dbf8feeb222a5145a30f102bcbbe0..22f7c8a68af4530961d16ab60d828965edae5881 100644
+--- a/package/SourceStorage.cpp
++++ b/package/SourceStorage.cpp
+@@ -77,7 +77,7 @@ static void boot_log_check(void *, wait_result_t)
+ 
+ // ---- UFS benchmark (ufs-bench=1) ---------------------------------------------------------------------------------------
+ // The same tests as the Linux reader's ufsbench (fixed-seed xorshift per test and worker, so both read the same LBAs): random reads of
+-// 4 KiB to 1 MiB at queue depth 1, 8 and 32, then sequential reads, inside the flashed root image of userdata (from 1 MiB, 14304 MiB),
++// 4 KiB to 1 MiB at queue depth 1, 8 and 32, then sequential reads, inside the root image on the unixnu volume (from 1 MiB, 14304 MiB),
+ // through the driver's partition read path (native_ufs_part_read: 128 KiB commands from the slot pool). Queue depth N = N kernel threads
+ // with one read each. It runs before the boot goes on, prints one line per test into the message buffer, reads the UniPro link
+ // attributes, waits for two log rounds to put it on UFS and then restarts into fastboot. Nothing is written.
+@@ -170,7 +170,7 @@ void ufsBench(void)
+   if (!&native_ufs_part_find || !&native_ufs_part_read) { printf("ufsbench: driver exports missing\n"); return; }
+   for (unsigned waited = 0; waited < 300 && !boot_log_rounds; ++waited) IOSleep(100);   // the log writer is running
+   uint32_t lun = 0; uint64_t part = 0, partBlocks = 0;
+-  if (!native_ufs_part_find("userdata", &lun, &part, &partBlocks)) { printf("ufsbench: no userdata\n"); return; }
++  if (!native_ufs_part_find("unixnu", &lun, &part, &partBlocks)) { printf("ufsbench: no unixnu\n"); return; }
+   uint8_t *probe = static_cast<uint8_t *>(IOMallocAligned(4096, 4096));
+   if (!probe) return;
+   if (&native_ufs_dme_get) {
+@@ -185,7 +185,7 @@ void ufsBench(void)
+     }
+   }
+   const uint64_t first = part + (1ULL << 20) / 4096, blocks = (14304ULL << 20) / 4096;
+-  printf("ufsbench userdata lun=%u first=%llu blocks=%llu region=%llu+%llu\n", lun, (unsigned long long)part,
++  printf("ufsbench unixnu lun=%u first=%llu blocks=%llu region=%llu+%llu\n", lun, (unsigned long long)part,
+          (unsigned long long)partBlocks, (unsigned long long)first, (unsigned long long)blocks);
+   BenchWorker *workers = static_cast<BenchWorker *>(IOMallocZero(sizeof(BenchWorker) * 32));
+   if (!workers) { printf("ufsbench: no memory\n"); return; }
 diff --git a/package/TouchProbe.cpp b/package/TouchProbe.cpp
 index 14c131c199e5671dbc9330920a058b270782b37b..d305099733fb369f1b201c58329567e9bb4140c3 100644
 --- a/package/TouchProbe.cpp
@@ -336,8 +562,47 @@ index 14c131c199e5671dbc9330920a058b270782b37b..d305099733fb369f1b201c58329567e9
      if (stage > 4) stage = 4;
      native_touch_stage_req = stage;
      thread_t thread = nullptr;
+diff --git a/patches/unixnu/0007-unixnu-volume-only.patch b/patches/unixnu/0007-unixnu-volume-only.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..81a394fb3cba5ee9c583ae3d7c75a568fb272e44
+--- /dev/null
++++ b/patches/unixnu/0007-unixnu-volume-only.patch
+@@ -0,0 +1,33 @@
++--- a/scripts/unixnu/userdata.py
+++++ b/scripts/unixnu/userdata.py
++@@ -40,7 +40,7 @@
++
++ def paths(ctx):
++     out = ctx.work / 'userdata'
++-    return out, out / 'userdata-root.img', out / 'userdata-root.json'
+++    return out, out / 'unixnu-root.img', out / 'unixnu-root.json'
++
++
++ def image_size(dmg):
++@@ -132,6 +132,9 @@
++         raise Error('the root manifest holds at most 4 windows and 4 data objects')
++     total = cursor
++     log(f'userdata: image {total} bytes ({total / 2**30:.2f} GiB) in a partition of {capacity} bytes')
+++    # Fixed upper bound for a lab artifact. This does not verify live storage.
+++    if ctx.name == 'liuqin' and total + (1024 + 4) * MIB > 32 * (1 << 30):
+++        raise Error('root does not fit the 32 GiB lab floor and safety reserve')
++     if total > capacity:
++         raise Error('the image is larger than the userdata partition')
++     for name, dmg in sources:
++@@ -177,9 +180,9 @@
++     data = {'image_bytes': total, 'image_sha256': sha256_file(image), 'manifest_sha256': hashlib.sha256(bytes(header)).hexdigest(),
++             'windows': [{'name': n, 'offset': o, 'size': s, 'sha256': d.hex()} for n, o, s, d in entries],
++             'objects': [{'name': n, 'offset': o, 'size': s, 'sha256': d.hex()} for n, o, s, d in object_entries],
++-            'userdata_bytes': capacity, 'flash_command': f'fastboot flash userdata {image}',
+++            'reference_bytes': capacity, 'required_label': 'unixnu', 'flash_command': None,
++             'source': 'remote' if source.remote else 'local', 'hardware_tested': False}
++     report.write_text(json.dumps(data, indent=2) + '\n')
++     log(f'userdata: {image}')
++-    log(f'flash it yourself with: {data["flash_command"]}')
+++    log('Dedicated unixnu partition only. No installation command is generated.')
++     return image
 diff --git a/porting.toml b/porting.toml
-index 631b4adc2991538245423a5efa0c2d8817d15f89..22a6bb7abe7109a3e55a15d35516ad320651f1c3 100644
+index 631b4adc2991538245423a5efa0c2d8817d15f89..cd8f4466500ea67d61c584e54d7afd67b532ca37 100644
 --- a/porting.toml
 +++ b/porting.toml
 @@ -4,15 +4,15 @@ schema_version = 1
@@ -380,7 +645,20 @@ index 631b4adc2991538245423a5efa0c2d8817d15f89..22a6bb7abe7109a3e55a15d35516ad32
  procedure = ["Check kern.bootargs and the boot memory report when a hardware run is authorized."]
  findings = ["The owned window is sized for 8 GB hardware instead of the 12/16 GB sheng large window."]
  completion = ["Memory map adopted without holes or overlap on hardware."]
-@@ -118,8 +118,8 @@ findings = [
+@@ -105,6 +105,7 @@ components = ["ShengUfs", "VerifiedRoot", "RamBlock", "VirtioMmioBlock"]
+ paths = ["drivers/ShengUfs/**", "package/SourceStorage.cpp", "package/SourceRootBinding.cpp", "package/SourceRootPolicies.cpp", "package/BootLog.c", "package/BootDiagExport.c", "package/BootReset.c", "package/BootWatchdogPolicy.c", "scripts/policies/**", "scripts/prepare-macos-install.py", "scripts/build-userdata-macos.py"]
+ inputs = ["macOS 27.3 IPSW root images (OS, SystemOS, App), shipped signed policy headers under scripts/policies/macos-27.3-26C5035r and a local Data seed."]
+ configuration = [
++  "Lab reader accepts only one Linux-data unixnu partition following a distinct Android userdata volume. No fallback or write mode. GPT bytes are never written by this build.",
+   "SourceStorage links ShengUfs + VerifiedRoot + RamBlock; CONFIG_XNU_SOURCE_STORAGE_TABLES=\"userdata\" keeps full hash tables in userdata and signed policy headers in the boot payload.",
+   "SourceRootPolicies and SourceRootBinding use the official upstream verified-root checks; the previous unverified cupid bypass has been removed.",
+   "Build helpers prepare-macos-install.py and build-userdata-macos.py run the explicit defconfig step first and build OS.vroot, SystemOS.vroot and App.vroot objects from local full images.",
+@@ -114,12 +115,13 @@ procedure = [
+   "./unixnu build package ...; ./unixnu build userdata -D ../UniXNU-liuqin --object OS.vroot=... --object SystemOS.vroot=... --object App.vroot=...",
+ ]
+ findings = [
++  "The dedicated-volume reader passed 16 synthetic layouts with zero Android volume reads. No hardware results.",
+   "Official main no longer ships the earlier liuqin owner wrapper helpers; SourceRootBinding.cpp now provides native_owner_boot_manifest_provided, native_owner_cache_diagnostic and native_owner_publish_boot_manifest_seeded while keeping upstream verification.",
    "The upstream BootLog.c and BootDiagExport.c expect full diagnostic providers; liuqin generates hidden weak defaults for unselected providers at build time.",
  ]
  completion = ["Root policy tables verify against the shipped signed headers and static kernel preflight reports all three windows."]
@@ -391,7 +669,7 @@ index 631b4adc2991538245423a5efa0c2d8817d15f89..22a6bb7abe7109a3e55a15d35516ad32
  evidence = [
    { kind = "source", reference = "scripts/policies/macos-27.3-26C5035r/OS/verification.json", result = "Recorded RSA and 4096-byte block verification for the shipped macOS 27.3 OS policy header." },
    { kind = "source", reference = "scripts/prepare-macos-install.py", result = "Prepares the local Data seed and VerifiedRoot hash-table objects for OS, SystemOS and App." },
-@@ -143,15 +143,15 @@ evidence = [{ kind = "source", reference = "scripts/build-liuqin-gop-display-27.
+@@ -143,15 +145,15 @@ evidence = [{ kind = "source", reference = "scripts/build-liuqin-gop-display-27.
  id = "input"
  status = "implemented"
  components = ["QcomGeniSpi", "ShengHidInput", "ShengNovatekTouch"]
@@ -412,7 +690,7 @@ index 631b4adc2991538245423a5efa0c2d8817d15f89..22a6bb7abe7109a3e55a15d35516ad32
  
  [[area]]
  id = "gpu"
-@@ -187,7 +187,7 @@ status = "implemented"
+@@ -187,7 +189,7 @@ status = "implemented"
  components = []
  paths = ["package/AudioProbe.cpp", "package/ShengAudioService.cpp", "package/ShengGpr.c", "package/ShengAudioReach.c", "package/LiuqinCs35l41.c", "package/AdspProbe.cpp", "package/AdspFirmware.c", "hal/**", "scripts/build-sheng-audio-hal.py"]
  inputs = ["SM8475 ADSP PAS1 firmware and liuqin CS35L41 amplifier support; macOS audio HAL built from hal/ShengAudioPlugIn.c."]
@@ -421,7 +699,7 @@ index 631b4adc2991538245423a5efa0c2d8817d15f89..22a6bb7abe7109a3e55a15d35516ad32
  procedure = ["Build the macOS audio HAL as part of runtime packaging; inspect ADSP and audio rows after a future hardware boot."]
  findings = ["The liuqin audio path retains the CS35L41 amplifier source and board-specific ADSP addresses from the device port."]
  completion = ["Audio HAL and kernel audio objects build cleanly."]
-@@ -232,10 +232,10 @@ status = "implemented"
+@@ -232,10 +234,10 @@ status = "implemented"
  components = []
  paths = ["package/**", "scripts/gen-liuqin-weak-defaults.py", "scripts/read-liuqin-log.py"]
  inputs = ["Upstream main BootLog/BootDiagExport sources plus liuqin weak-default generator for optional providers not selected by liuqin."]
@@ -452,7 +730,7 @@ index a43c76ae3c30137d1bb1f8371a33ca43f4c3e552..bdbc687799be93ebe8e7246e9f05ae63
      record=json.loads((tree/'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json').read_text().strip().rstrip(','))
      include=out/'include/IOKit';include.mkdir(parents=True,exist_ok=True)
 diff --git a/scripts/check-liuqin.py b/scripts/check-liuqin.py
-index a38fbd446b9e85f2db35e530c63252b0e6cba25d..f60df033ff85ab6902e74de2fb1f45050b068619 100644
+index a38fbd446b9e85f2db35e530c63252b0e6cba25d..1d6f691c916a3966409cccf6ed48facb4aab043f 100644
 --- a/scripts/check-liuqin.py
 +++ b/scripts/check-liuqin.py
 @@ -7,12 +7,13 @@ from pathlib import Path
@@ -479,7 +757,7 @@ index a38fbd446b9e85f2db35e530c63252b0e6cba25d..f60df033ff85ab6902e74de2fb1f4505
          errors.append('memory descriptor exceeds the 8 GB high DRAM end 0x980000000')
  
      userdata = BOARD['userdata']
-@@ -87,8 +88,39 @@ def main():
+@@ -87,8 +88,48 @@ def main():
      if capacity != 113596411904:
          errors.append(f'8 GB + 128 GB userdata capacity changed: {capacity}')
      payload = BOARD['payload']
@@ -489,9 +767,9 @@ index a38fbd446b9e85f2db35e530c63252b0e6cba25d..f60df033ff85ab6902e74de2fb1f4505
 +    def values(key):
 +        return [v.partition('=')[2] for v in args if v.partition('=')[0] == key]
 +    variants = {
-+        'lq128-off': (['0'], ['0'], []),
-+        'lq128-csot': (['4'], ['1'], ['0']),
-+        'lq128-tm': (['4'], ['1'], ['1']),
++        'lq128-dual': (['0'], ['0'], []),
++        'lq128-dual-csot': (['4'], ['1'], ['0']),
++        'lq128-dual-tm': (['4'], ['1'], ['1']),
 +    }
 +    tags = values('build-tag')
 +    if len(tags) != 1 or variants.get(tags[0]) != tuple(values(k) for k in ('touch','touch-hid','touch-fw')):
@@ -518,10 +796,19 @@ index a38fbd446b9e85f2db35e530c63252b0e6cba25d..f60df033ff85ab6902e74de2fb1f4505
 +            errors.append('missing or duplicate ABL splash reservation')
 +        if not {(0xb8000000,0x2b00000),(0xa7000000,0x400000),(0x9fd00000,0x3100000)} <= by_address:
 +            errors.append('stock memory reservation missing')
++    reader=(DEVICE/'drivers/ShengUfs/RootLayout.h').read_text()
++    driver=(DEVICE/'drivers/ShengUfs/NativeUfs.cpp').read_text()
++    if ('liuqinLabel(entry, "unixnu")' not in reader or 'androidEnd + 1 != layout->userdataFirst' not in reader or
++            'memcmp(entry, unixnuType, 16)' not in reader or 'static const char wanted[] = "userdata"' in reader):
++        errors.append('dedicated volume contract missing')
++    for mode in ('storeMode','logMode'):
++        body=driver.split('static unsigned '+mode+' (void)',1)[1].split('}',1)[0]
++        if re.sub(r'//.*','',body).split()!=['{','return','0;']:
++            errors.append(mode+' should be off in this diagnostic build')
      for name, digest in (
          ('novatek_nt36532_m81_fw_tm.bin', '3d9737da5e0fc3ea64e340c495067d4d6dcbd5ca2a2351fe955ec88fab35da1e'),
          ('novatek_nt36532_m81_fw_csot.bin', '2582cf81d6eeb69b57cb8b18b2afe683e9cd7e20ed0be390e14ed75302b0c584'),
-@@ -119,6 +151,9 @@ def main():
+@@ -119,6 +160,9 @@ def main():
          'static_errors': errors,
          'runtime_ram_verified': False,
          'hardware_boot_demonstrated': False,
@@ -531,7 +818,7 @@ index a38fbd446b9e85f2db35e530c63252b0e6cba25d..f60df033ff85ab6902e74de2fb1f4505
      }
      Path('build/liuqin').mkdir(parents=True, exist_ok=True)
      Path('build/liuqin/check.json').write_text(json.dumps(report, indent=2) + '\n')
-@@ -130,4 +165,9 @@ def main():
+@@ -130,4 +174,9 @@ def main():
  
  
  if __name__ == '__main__':

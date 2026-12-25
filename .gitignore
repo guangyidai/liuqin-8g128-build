@@ -8,4 +8,6 @@
 !/recipient.txt
 !/README.md
 !/verify_boot.py
+!/variant.py
+!/root_check.py
 !/LICENSE

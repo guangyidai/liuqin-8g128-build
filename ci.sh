@@ -32,6 +32,18 @@ sources() {
   retry git -C uefi-sheng submodule update --init --depth 1 --jobs 3 -- Common/Mu Common/Mu_OEM_Sample Mu_Basecore Silicium-ACPI Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl
   python3 device/scripts/prepare-uefi-overlay.py
   python3 UniXNU/scripts/porting-record.py check --device device
+  test "$(git -C device/drivers/SoftwareAES rev-parse HEAD)" = 6354bd731633e236f6b663c616b5e64af96c0657
+  python3 - <<'PY'
+import hashlib,pathlib,tomllib
+p=pathlib.Path('device')
+reader=p/'drivers/ShengUfs/RootLayout.h'
+want='bea928538450f59ca88e0b78a06e823627d95e2c8335e08baf72239e49aed6c4'
+if hashlib.sha256(reader.read_bytes()).hexdigest()!=want:
+    raise SystemExit('The partition reader differs from the tested volume layout')
+cfg=tomllib.loads((p/'board.toml').read_text())
+if cfg['board']['name']!='liuqin' or cfg['board']['soc']!='SM8475' or cfg['firmware']['defines']['LIUQIN_RAM_GB']!='8':
+    raise SystemExit('Unexpected target board')
+PY
   (cd UniXNU; python3 unixnu defconfig liuqin_macos_defconfig -D ../device --os macos-27)
 }
 tools() {
@@ -76,13 +88,41 @@ package() {
   cd device
   bash scripts/package.sh --os macos --page-size 16k --gpu-backend m2v --uefi "$UNIXNU_UEFI"
 }
-seal() {
+seal_one() {
+  local name=$1
   test -s "$WORK/boot/boot.img"
   test -s "$WORK/package.manifest.json"
   python3 verify_boot.py "$WORK/boot/boot.img" "$WORK/package.manifest.json"
   tar -C "$WORK" -cf - boot/boot.img boot/boot.json package.manifest.json payload/payload.json |
-    "$AGE" -R recipient.txt -o "$RUNNER_TEMP/boot.age"
-  mv "$RUNNER_TEMP/boot.age" sealed/boot.age
+    "$AGE" -R recipient.txt -o "$RUNNER_TEMP/$name.age"
+  mv "$RUNNER_TEMP/$name.age" "sealed/$name.age"
+}
+seal() {
+  python3 - "$WORK/kernel/kernel.macho" <<'PY'
+import pathlib,sys
+if b'no separate unixnu volume after userdata' not in pathlib.Path(sys.argv[1]).read_bytes():
+    raise SystemExit('Expected the dedicated volume reader in the compiled kernel')
+PY
+  seal_one dual
+}
+panels() {
+  export UNIXNU_KERNELCACHE="$UNIXNU_ROOT/out/ipsw/26C5035r/kernelcache.decompressed"
+  python3 variant.py csot
+  seal_one csot
+  python3 variant.py tm
+  seal_one tm
+}
+companion() {
+  local folder="$WORK/userdata"
+  df -h .
+  # Use the same runner and the same volume hashes as the verified boot build.
+  (cd UniXNU; python3 ../device/scripts/build-userdata-macos.py --page-size 16k)
+  python3 root_check.py check "$folder/unixnu-root.img" "$folder/unixnu-root.json" +    device/scripts/policies/macos-27.3-26C5035r
+  COPYFILE_DISABLE=1 tar -C "$folder" -cf - unixnu-root.img unixnu-root.json |
+    zstd -q -T2 -3 -c |
+    "$AGE" -R recipient.txt |
+    python3 root_check.py split "$RUNNER_TEMP/sealed-volume"
+  mv "$RUNNER_TEMP/sealed-volume" "$TOP/sealed-volume"
 }
 diagnose() {
   if [ ! -x "$AGE" ]; then return 0; fi
@@ -101,7 +141,7 @@ PY
   mv "$RUNNER_TEMP/logs.age" sealed/logs.age
 }
 case "$1" in
-  sources|tools|inputs|package|seal)
+  sources|tools|inputs|package|seal|panels|companion)
     echo "Starting $1"
     echo "==== $1 ====" >> "$LOG"
     "$1" >> "$LOG" 2>&1

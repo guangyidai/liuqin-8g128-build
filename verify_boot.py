@@ -23,10 +23,17 @@ def inspect(image,manifest):
     require(meta['device']=='liuqin' and meta['os_profile']=='macos-27.3-26C5035r','profile')
     require(meta['outputs']['boot.img']=={'bytes':len(data),'sha256':sha},'manifest')
     args=meta['kernel_command_line'].split()
-    for option in ('log','data-persist','touch'):
+    for option in ('log','data-persist'):
         require([x for x in args if x.startswith(option+'=')]==[option+'=0'],option)
+    tags=[x.split('=',1)[1] for x in args if x.startswith('build-tag=')]
+    require(len(tags)==1,'missing or ambiguous profile')
+    expected={'lq128-off':('0','0',None), 'lq128-dual':('0','0',None),
+              'lq128-dual-csot':('4','1','0'),'lq128-dual-tm':('4','1','1')}
+    require(tags[0] in expected,'unknown lab configuration')
+    for option,value in zip(('touch','touch-hid','touch-fw'),expected[tags[0]]):
+        require([x for x in args if x.startswith(option+'=')]==([] if value is None else [option+'='+value]),option)
     require(not any(x.startswith('data-reset=') for x in args),'data reset')
-    return {'boot_bytes':len(data),'sha256':sha,'dtb_sha256':hashlib.sha256(dtb).hexdigest(),
+    return {'boot_bytes':len(data),'sha256':sha,'dtb_sha256':hashlib.sha256(dtb).hexdigest(),'build_tag':tags[0],
             'header_version':4,'unpacked_size':len(code),'hardware_tested':False}
 
 if __name__=='__main__':
