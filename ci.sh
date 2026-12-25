@@ -115,9 +115,10 @@ panels() {
 companion() {
   local folder="$WORK/userdata"
   df -h .
-  # Use the same runner and the same volume hashes as the verified boot build.
+  # Recreating only the volume is valid when all three pinned hashes and
+  # per-block tables match the signed receipts of the original boot build.
   (cd UniXNU; python3 ../device/scripts/build-userdata-macos.py --page-size 16k)
-  python3 root_check.py check "$folder/unixnu-root.img" "$folder/unixnu-root.json" +    device/scripts/policies/macos-27.3-26C5035r
+  python3 root_check.py check "$folder/unixnu-root.img" "$folder/unixnu-root.json"
   COPYFILE_DISABLE=1 tar -C "$folder" -cf - unixnu-root.img unixnu-root.json |
     zstd -q -T2 -3 -c |
     "$AGE" -R recipient.txt |

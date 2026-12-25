@@ -6,6 +6,10 @@ on:
         description: 'Also verify the matching separate volume and privately return its encrypted stream'
         type: boolean
         default: false
+      volume_only:
+        description: 'Recreate the pinned companion only, for an existing verified boot set'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -58,13 +62,17 @@ jobs:
       - name: Resolve build tools
         run: bash ci.sh tools
       - name: Validate board and prepare system inputs
+        id: ready
         run: bash ci.sh inputs
       - name: Compile XNU, drivers, firmware and boot image
+        if: ${{ !inputs.volume_only }}
         run: bash ci.sh package
       - name: Check boot container and seal locally addressed output
         id: boot
+        if: ${{ !inputs.volume_only }}
         run: bash ci.sh seal
       - name: Repack the two optional panel configurations
+        if: ${{ !inputs.volume_only }}
         run: bash ci.sh panels
       - name: Return sealed boot outputs
         if: always() && steps.boot.outcome == 'success'
@@ -76,7 +84,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Assemble and validate the independent system volume
-        if: '!cancelled() && inputs.companion && steps.boot.outcome == ''success'''
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && (inputs.volume_only || (inputs.companion && steps.boot.outcome == 'success')) }}
         id: volume
         run: bash ci.sh companion
       - name: Seal diagnostics
@@ -92,83 +100,83 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
       - name: Return volume stream part 0
-        if: "!cancelled() && steps.volume.outcome == 'success' && hashFiles('sealed-volume/root-0.agepart') != ''"
+        if: "!cancelled() && steps.volume.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: liuqin-volume-0-${{ github.run_id }}-${{ github.run_attempt }}
           path: sealed-volume/root-0.agepart
           compression-level: 0
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 1
       - name: Return volume stream part 1
-        if: "!cancelled() && steps.volume.outcome == 'success' && hashFiles('sealed-volume/root-1.agepart') != ''"
+        if: "!cancelled() && steps.volume.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: liuqin-volume-1-${{ github.run_id }}-${{ github.run_attempt }}
           path: sealed-volume/root-1.agepart
           compression-level: 0
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 1
       - name: Return volume stream part 2
-        if: "!cancelled() && steps.volume.outcome == 'success' && hashFiles('sealed-volume/root-2.agepart') != ''"
+        if: "!cancelled() && steps.volume.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: liuqin-volume-2-${{ github.run_id }}-${{ github.run_attempt }}
           path: sealed-volume/root-2.agepart
           compression-level: 0
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 1
       - name: Return volume stream part 3
-        if: "!cancelled() && steps.volume.outcome == 'success' && hashFiles('sealed-volume/root-3.agepart') != ''"
+        if: "!cancelled() && steps.volume.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: liuqin-volume-3-${{ github.run_id }}-${{ github.run_attempt }}
           path: sealed-volume/root-3.agepart
           compression-level: 0
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 1
       - name: Return volume stream part 4
-        if: "!cancelled() && steps.volume.outcome == 'success' && hashFiles('sealed-volume/root-4.agepart') != ''"
+        if: "!cancelled() && steps.volume.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: liuqin-volume-4-${{ github.run_id }}-${{ github.run_attempt }}
           path: sealed-volume/root-4.agepart
           compression-level: 0
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 1
       - name: Return volume stream part 5
-        if: "!cancelled() && steps.volume.outcome == 'success' && hashFiles('sealed-volume/root-5.agepart') != ''"
+        if: "!cancelled() && steps.volume.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: liuqin-volume-5-${{ github.run_id }}-${{ github.run_attempt }}
           path: sealed-volume/root-5.agepart
           compression-level: 0
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 1
       - name: Return volume stream part 6
-        if: "!cancelled() && steps.volume.outcome == 'success' && hashFiles('sealed-volume/root-6.agepart') != ''"
+        if: "!cancelled() && steps.volume.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: liuqin-volume-6-${{ github.run_id }}-${{ github.run_attempt }}
           path: sealed-volume/root-6.agepart
           compression-level: 0
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 1
       - name: Return volume stream part 7
-        if: "!cancelled() && steps.volume.outcome == 'success' && hashFiles('sealed-volume/root-7.agepart') != ''"
+        if: "!cancelled() && steps.volume.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: liuqin-volume-7-${{ github.run_id }}-${{ github.run_attempt }}
           path: sealed-volume/root-7.agepart
           compression-level: 0
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 1
       - name: Return volume stream part 8
-        if: "!cancelled() && steps.volume.outcome == 'success' && hashFiles('sealed-volume/root-8.agepart') != ''"
+        if: "!cancelled() && steps.volume.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: liuqin-volume-8-${{ github.run_id }}-${{ github.run_attempt }}
           path: sealed-volume/root-8.agepart
           compression-level: 0
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 1

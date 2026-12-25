@@ -1,5 +1,5 @@
 """Verify the companion SHNGROOT volume as a file. No block-device functions."""
-import hashlib,json,os,shutil,stat,struct,sys
+import hashlib,json,stat,struct,sys
 from pathlib import Path
 M=1<<20
 def need(ok,message):
@@ -76,7 +76,8 @@ def split_encrypted(folder):
 
 if __name__=='__main__':
     if sys.argv[1]=='split':split_encrypted(Path(sys.argv[2]))
-    elif sys.argv[1]=='check':
-        result=validate(Path(sys.argv[2]),Path(sys.argv[3]),Path(sys.argv[4]))
+    elif sys.argv[1]=='check' and len(sys.argv)==4:
+        base=Path(__file__).resolve().parent/'device/scripts/policies/macos-27.3-26C5035r'
+        result=validate(Path(sys.argv[2]),Path(sys.argv[3]),base)
         print(json.dumps(result,indent=2))
     else:raise SystemExit('select check or split')
