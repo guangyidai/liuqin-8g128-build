@@ -10,4 +10,5 @@
 !/verify_boot.py
 !/variant.py
 !/root_check.py
+!/volume.py
 !/LICENSE

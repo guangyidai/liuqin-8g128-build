@@ -37,6 +37,7 @@ jobs:
       UNIXNU_XNU_TARGET: macosx
       UNIXNU_PAGE_SIZE: '16384'
       UNIXNU_GPU_BACKEND: m2v
+      VOLUME_ONLY: ${{ inputs.volume_only }}
       UNIXNU_UNIQUE_CHIP_ID: '00000001'
       UNIXNU_DEVICE: ${{ github.workspace }}/device
       UNIXNU_UEFI: ${{ github.workspace }}/uefi-sheng

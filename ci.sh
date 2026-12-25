@@ -28,6 +28,10 @@ sources() {
   git -C device apply "$TOP/board.patch"
   retry git -C device submodule update --init --depth 1 -- drivers/SoftwareAES
   for p in "$TOP"/device/patches/unixnu/*.patch; do git -C UniXNU apply "$p"; done
+  if [ "$VOLUME_ONLY" = true ]; then
+    (cd UniXNU; python3 unixnu defconfig liuqin_macos_defconfig -D ../device --os macos-27)
+    return 0
+  fi
   retry git -C UniXNU submodule update --init --recursive --depth 1 --jobs 4
   retry git -C uefi-sheng submodule update --init --depth 1 --jobs 3 -- Common/Mu Common/Mu_OEM_Sample Mu_Basecore Silicium-ACPI Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl
   python3 device/scripts/prepare-uefi-overlay.py
@@ -48,6 +52,22 @@ PY
 }
 tools() {
   local dev llvm ld td bison
+  if [ "$VOLUME_ONLY" = true ]; then
+    # System-only runs do not compile a kernel or build a Data seed.
+    mkdir -p "$RUNNER_TEMP/libexec"
+    retry curl -fsSL -o "$RUNNER_TEMP/ipsw-tools.tgz" https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_universal.tar.gz
+    (
+      cd "$RUNNER_TEMP"
+      echo '05c1a3b889484c766e67cdc7c22cdc5ee24b2000b5c1706ed58b334109adbe8f  ipsw-tools.tgz' | shasum -a 256 -c -
+      tar -C libexec -xzf ipsw-tools.tgz ipsw
+      test -x libexec/ipsw
+    )
+    echo "$RUNNER_TEMP/libexec" >> "$GITHUB_PATH"
+    command -v hdiutil
+    command -v aea
+    command -v gzip
+    return 0
+  fi
   dev=$(python3 - <<'PY'
 import pathlib,re
 lst=list(pathlib.Path('/Applications').glob('Xcode_26*.app'))
@@ -77,6 +97,10 @@ PY
   df -h .
 }
 inputs() {
+  if [ "$VOLUME_ONLY" = true ]; then
+    python3 volume.py prepare
+    return 0
+  fi
   (cd device; python3 scripts/build-liuqin-dtb.py; python3 scripts/check-liuqin.py)
   cd UniXNU
   python3 ../device/scripts/prepare-macos-install.py --page-size 16k
@@ -117,13 +141,20 @@ companion() {
   df -h .
   # Recreating only the volume is valid when all three pinned hashes and
   # per-block tables match the signed receipts of the original boot build.
-  (cd UniXNU; python3 ../device/scripts/build-userdata-macos.py --page-size 16k)
+  if [ "$VOLUME_ONLY" = true ]; then
+    python3 volume.py assemble
+  else
+    (cd UniXNU; python3 ../device/scripts/build-userdata-macos.py --page-size 16k)
+  fi
   python3 root_check.py check "$folder/unixnu-root.img" "$folder/unixnu-root.json"
   COPYFILE_DISABLE=1 tar -C "$folder" -cf - unixnu-root.img unixnu-root.json |
-    zstd -q -T2 -3 -c |
+    compress_stream |
     "$AGE" -R recipient.txt |
     python3 root_check.py split "$RUNNER_TEMP/sealed-volume"
   mv "$RUNNER_TEMP/sealed-volume" "$TOP/sealed-volume"
+}
+compress_stream() {
+  if command -v zstd >/dev/null 2>&1; then zstd -q -T2 -3 -c; else gzip -1 -c; fi
 }
 diagnose() {
   if [ ! -x "$AGE" ]; then return 0; fi
